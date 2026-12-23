@@ -2,6 +2,9 @@ import os
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
+import hashlib
+import secrets
+from fastapi.responses import JSONResponse
 
 # Allow `python src/api.py` to resolve this repository's `src` package before
 # same-named packages that may exist elsewhere on the machine.
@@ -38,12 +41,27 @@ def model_path() -> str:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    if restricted:
+        if len(os.getenv("DETECTOR_SERVICE_TOKEN", "")) < 32:
+            raise RuntimeError("Detector service identity is required")
+        if hashlib.sha256(Path(model_path()).read_bytes()).hexdigest() != "3a6cbf9fac1597a77c14c1e41ab9e1d39d0a177f8a9c262bf9be051be513cc9b":
+            raise RuntimeError("Detector model does not match the release")
     if Path(model_path()).exists():
         load_model(model_path())
     yield
 
 
+restricted = os.getenv("NODE_ENV") in {"production", "staging"}
 app = FastAPI(title="Log Risk Detector API", version="0.1.0", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def service_identity(request, call_next):
+    if restricted:
+        expected = "Bearer " + os.environ["DETECTOR_SERVICE_TOKEN"]
+        if not secrets.compare_digest(request.headers.get("authorization", "").encode(), expected.encode()):
+            return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    return await call_next(request)
 
 
 @app.get("/health")

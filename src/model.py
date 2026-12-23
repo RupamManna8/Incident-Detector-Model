@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+import os
 import joblib
 import numpy as np
 from scipy.sparse import csr_matrix, hstack
@@ -25,7 +26,7 @@ class LogRiskModel:
         self.embedding_model_name = embedding_model
         self.random_state = random_state
         self.encoder = DictVectorizer()
-        self.embedding_model = SentenceTransformer(embedding_model)
+        self.embedding_model = SentenceTransformer(embedding_model, **({"revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41", "local_files_only": True} if os.getenv("NODE_ENV") in {"production", "staging"} else {}))
         self.classifier = LogisticRegression(max_iter=2000, class_weight="balanced", random_state=random_state)
 
     @staticmethod
